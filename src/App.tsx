@@ -12,6 +12,7 @@ import { PetAnalyze } from "./routes/PetAnalyze";
 import { PetCompounds } from "./routes/PetCompounds";
 import { PetDosage } from "./routes/PetDosage";
 import { PetRecipe } from "./routes/PetRecipe";
+import { PetChat } from "./routes/PetChat";
 import { TestHistory } from "./routes/TestHistory";
 import { TestNew } from "./routes/TestNew";
 import { TestDetail } from "./routes/TestDetail";
@@ -49,6 +50,7 @@ export default function App() {
         <Route path="/pets/:id/compounds" element={<PetCompounds />} />
         <Route path="/pets/:id/dosage" element={<PetDosage />} />
         <Route path="/pets/:id/recipe" element={<PetRecipe />} />
+        <Route path="/pets/:id/chat" element={<PetChat />} />
         <Route path="/pets/:id/tests" element={<TestHistory />} />
         <Route path="/pets/:id/tests/new" element={<TestNew />} />
         <Route path="/pets/:id/tests/:testId" element={<TestDetail />} />

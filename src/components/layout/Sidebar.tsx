@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Activity,
   HelpCircle,
+  MessageSquare,
 } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { useStore } from "../../lib/store";
@@ -19,7 +20,6 @@ const topNav = [
 ];
 
 function PetNav({ petId }: { petId: string }) {
-  // Select raw pets array — never call getPet() inside a selector
   const pets = useStore((s) => s.pets);
   const pet = pets.find((p) => p.id === petId);
   const name = pet?.name ?? "Patient";
@@ -31,6 +31,7 @@ function PetNav({ petId }: { petId: string }) {
     { to: `/pets/${petId}/dosage`, icon: Pill, label: "Dosage" },
     { to: `/pets/${petId}/recipe`, icon: ClipboardList, label: "Recipe" },
     { to: `/pets/${petId}/tests`, icon: BookOpen, label: "Test History" },
+    { to: `/pets/${petId}/chat`, icon: MessageSquare, label: "AI Chat" },
   ];
 
   return (
@@ -106,7 +107,6 @@ export function Sidebar() {
 
       {/* Footer */}
       <div className="border-t border-gray-700">
-        {/* How it works link */}
         <div className="px-3 py-2">
           <Link
             to="/how-it-works"
@@ -116,7 +116,6 @@ export function Sidebar() {
             How it works
           </Link>
         </div>
-        {/* User */}
         <div className="px-4 py-4 border-t border-gray-700 flex items-center gap-3">
           <UserButton afterSignOutUrl="/" />
           <span className="text-gray-400 text-xs">Account</span>
