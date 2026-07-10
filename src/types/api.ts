@@ -1,67 +1,82 @@
-/** All API response types from vetonco-backend */
+/**
+ * VetOnco API types — aligned with PharmacistDrugEntry v2 schema
+ * Frozen: do not add dosing math here. All numeric values come from the backend.
+ */
 
-export interface TCCResult {
-  subtype: string;
-  braf_status: string;
-  msh2_loss: boolean;
-  ranked_drugs: DrugRecommendation[];
-  quarantine_drugs: string[];
-  rationale: string;
-  confidence: number;
+export interface PharmacistDrugEntry {
+  drug: string;
+  final_dose_mg: number;
+  dose_per_kg: number;
+  schedule: string;
+  route: string;
+  renal_adjustment: string;
+  hepatic_adjustment: string;
+  pk_status: "VERIFIED" | "QUARANTINED" | "UNVERIFIED";
+  orr_source: string | null;
+  concentration_mg_ml: number | null;
+  vehicle: string | null;
+  quantity_to_dispense: string;
+  beyond_use_date_days: number;
+  beyond_use_date: string;
+  storage: string;
+  preparation_notes: string;
+  label_text: string;
 }
+
+export interface RecipeCardFull {
+  pet_name: string;
+  species: string;
+  breed: string;
+  weight_kg: number;
+  bsa_m2: number;
+  prescribing_vet: string;
+  rx_number: string;
+  date_issued: string;
+  label_text: string;
+  pdf_b64: string | null;
+  drugs: PharmacistDrugEntry[];
+  interactions: string[];
+  monitoring: string[];
+  printable_text: string;
+}
+
+// Legacy aliases
+export type RecipeDrug = PharmacistDrugEntry;
+export type RecipeCard = RecipeCardFull;
 
 export interface DrugRecommendation {
-  drug: string;
   rank: number;
-  fit_score: number;
-  tier: "A" | "B" | "C";
-  targets: string[];
-  braf_required: boolean;
-  braf_preferred: boolean;
+  drug: string;
+  score: number;
+  orr_base: number;
+  braf_delta: number;
+  target_delta: number;
+  feasibility_verdict: "PASS" | "CONDITIONAL" | "FAIL" | "QUARANTINED";
+  gap_ratio: number | null;
   rationale: string;
-  llm_rationale?: string;
+  pk_status: "VERIFIED" | "QUARANTINED" | "UNVERIFIED";
 }
 
-export interface CompoundData {
-  drug: string;
-  chembl_id: string;
-  mw: number;
-  ic50_nm: number | null;
-  cmax_nm: number | null;
-  gap_ratio: number | null;
-  achievability: "ACHIEVABLE" | "MARGINAL" | "UNACHIEVABLE" | "UNKNOWN";
-  smiles: string | null;
+export interface TCCScoreResult {
+  subtype: string;
+  braf_probability: number;
+  recommendations: DrugRecommendation[];
+  quarantined: DrugRecommendation[];
 }
 
 export interface DoseResult {
   drug: string;
   weight_kg: number;
+  bsa_m2: number | null;
+  dose_mg_per_kg: number | null;
+  dose_mg_per_m2: number | null;
   dose_mg: number;
-  dose_mg_per_kg: number;
-  frequency: string;
+  final_dose_mg: number;
+  schedule: string;
   route: string;
-  adjustments: string[];
-  hold: boolean;
-  hold_reason: string | null;
-}
-
-export interface RecipeCard {
-  pet_name: string;
-  breed: string;
-  weight_kg: number;
-  prescribing_vet: string;
-  date: string;
-  drugs: RecipeDrug[];
-  monitoring_schedule: string[];
+  renal_adjustment: string;
+  hepatic_adjustment: string;
   notes: string;
-}
-
-export interface RecipeDrug {
-  drug: string;
-  dose_mg: number;
-  frequency: string;
-  route: string;
-  duration: string;
 }
 
 export interface TestAnalysisResult {
@@ -76,13 +91,37 @@ export interface TestAlert {
   value: number;
   grade: number;
   severity: string;
-  action: string;
+  message: string;
 }
 
-export interface TrendData {
-  parameter: string;
-  values: number[];
-  dates: string[];
-  slope: number;
-  trend: "improving" | "stable" | "worsening";
+export interface CompoundEntry {
+  drug: string;
+  chembl_id: string | null;
+  molecular_weight: number | null;
+  alogp: number | null;
+  hbd: number | null;
+  hba: number | null;
+  psa: number | null;
+  ro5_violations: number | null;
+  max_phase: number | null;
+  pk_status: string;
+}
+
+export interface AgentRunResult {
+  score_data: TCCScoreResult | null;
+  dosage_data: DoseResult[] | null;
+  recipe_data: RecipeCardFull | null;
+  compound_data: CompoundEntry[] | null;
+  rationale: string | null;
+  summary: string | null;
+  steps: AgentStep[];
+  errors: string[];
+  complete: boolean;
+}
+
+export interface AgentStep {
+  step: string;
+  status: "ok" | "error" | "skipped";
+  summary?: string;
+  error?: string;
 }
