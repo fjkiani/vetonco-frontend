@@ -3,25 +3,31 @@ import { Dog, ChevronDown, ExternalLink, AlertTriangle, CheckCircle, XCircle } f
 import { SignedIn, SignedOut } from "@clerk/clerk-react";
 import { Button } from "../components/ui/Button";
 
-// ─── Data ────────────────────────────────────────────────────────────────────
+// ─── Data (H1 SOT — mirrors backend tcc_gene_panels / tcc_scorer) ────────────
 
-const responseRates = [
+/** ORR-anchored scoring formula (backend H1). */
+export const SCORING_FORMULA =
+  "score = clip(orr_base × confidence + braf_delta + target_delta, 0, 1)";
+
+export const responseRates = [
   { protocol: "Piroxicam alone", orr: "18%", sd: "53%", mst: "181 days", trial: "Knapp 1994", n: 34 },
-  { protocol: "Mitoxantrone + piroxicam", orr: "35%", sd: "46%", mst: "291 days", trial: "Henry 2003", n: 55 },
-  { protocol: "Carboplatin + piroxicam", orr: "40%", sd: "45%", mst: "161 days", trial: "Boria 2005", n: 31 },
-  { protocol: "Gemcitabine + piroxicam", orr: "26%", sd: "50%", mst: "230 days", trial: "Marconato 2011", n: 38 },
-  { protocol: "Toceranib alone", orr: "6.7% PR", sd: "80%", mst: "149 days", trial: "Gustafson 2019", n: 37 },
-  { protocol: "Mitoxantrone vs carboplatin (RCT)", orr: "8–13%", sd: "54–69%", mst: "73–106 days PFI", trial: "Allstadt 2015", n: 50 },
+  { protocol: "Mitoxantrone + piroxicam", orr: "35%", sd: "46%", mst: "291 days", trial: "Henry 2003", n: 48 },
+  { protocol: "Carboplatin + piroxicam", orr: "38%", sd: "45%", mst: "161 days", trial: "Boria 2005", n: 31 },
+  { protocol: "Gemcitabine + piroxicam", orr: "40%", sd: "—", mst: "—", trial: "Robat 2012", n: 10 },
+  { protocol: "Toceranib alone", orr: "26%", sd: "—", mst: "—", trial: "Bernabe 2013", n: 30 },
+  { protocol: "Vinblastine", orr: "22%", sd: "—", mst: "—", trial: "Allstadt 2015", n: 36 },
+  { protocol: "Trametinib", orr: "No canine ORR", sd: "—", mst: "—", trial: "—", n: "—" },
 ];
 
-const sensitivityRows = [
-  { drug: "Piroxicam", tier: "A", brafPos: "0.40", brafNeg: "0.40", brafUnk: "0.40", note: "BRAF-agnostic" },
-  { drug: "Toceranib", tier: "A", brafPos: "0.64", brafNeg: "0.40", brafUnk: "0.44", note: "Preferred in BRAF+" },
-  { drug: "Mitoxantrone", tier: "A", brafPos: "0.40", brafNeg: "0.40", brafUnk: "0.40", note: "BRAF-agnostic" },
-  { drug: "Vinblastine", tier: "B", brafPos: "0.28", brafNeg: "0.28", brafUnk: "0.28", note: "Indistinguishable without expression data" },
-  { drug: "Carboplatin", tier: "B", brafPos: "0.28", brafNeg: "0.28", brafUnk: "0.28", note: "Indistinguishable without expression data" },
-  { drug: "Gemcitabine", tier: "B", brafPos: "0.28", brafNeg: "0.28", brafUnk: "0.28", note: "Indistinguishable without expression data" },
-  { drug: "Trametinib", tier: "C", brafPos: "0.56", brafNeg: "0.00", brafUnk: "0.24", note: "MEK inhibitor — BRAF+ only" },
+/** Sensitivity with no expression data (target_delta = 0). */
+export const sensitivityRows = [
+  { drug: "Toceranib", tier: "A", brafPos: "0.38", brafNeg: "0.26", brafUnk: "0.31", note: "Preferred in BRAF+ (+0.12 / 0 / +0.05)" },
+  { drug: "Mitoxantrone", tier: "A", brafPos: "0.35", brafNeg: "0.35", brafUnk: "0.35", note: "BRAF-agnostic; ORR 35%" },
+  { drug: "Gemcitabine", tier: "B", brafPos: "0.28", brafNeg: "0.28", brafUnk: "0.28", note: "ORR 40% × 0.7 confidence" },
+  { drug: "Carboplatin", tier: "B", brafPos: "0.266", brafNeg: "0.266", brafUnk: "0.266", note: "ORR 38% × 0.7 confidence" },
+  { drug: "Trametinib", tier: "C", brafPos: "0.2", brafNeg: "0.0", brafUnk: "0.05", note: "No ORR; BRAF deltas +0.20 / −0.15 / +0.05" },
+  { drug: "Piroxicam", tier: "A", brafPos: "0.18", brafNeg: "0.18", brafUnk: "0.18", note: "BRAF-agnostic; ORR 18%" },
+  { drug: "Vinblastine", tier: "B", brafPos: "0.154", brafNeg: "0.154", brafUnk: "0.154", note: "ORR 22% × 0.7 confidence" },
 ];
 
 const trainingSources = [
@@ -33,43 +39,43 @@ const trainingSources = [
   { component: "BRAF V595E prevalence (IHC)", source: "Aeschlimann et al. Vet Comp Oncol", n: "122 UC", year: "2024" },
   { component: "BRAF-negative UC (MAP2K1)", source: "Thomas et al. PLOS Genetics", n: "28 BRAF-neg UC", year: "2023" },
   { component: "V595E ≠ V600E (cell lines)", source: "Jung et al. IJMS", n: "Canine TCC lines", year: "2021" },
-  { component: "Piroxicam evidence tier A", source: "Knapp et al. JVIM", n: "34 dogs", year: "1994" },
-  { component: "Mitoxantrone + piroxicam", source: "Henry et al. Clin Cancer Res", n: "55 dogs", year: "2003" },
-  { component: "Carboplatin + piroxicam", source: "Boria et al. Vet Comp Oncol", n: "31 dogs", year: "2005" },
-  { component: "Mitoxantrone vs carboplatin (RCT)", source: "Allstadt et al. JVIM", n: "50 dogs", year: "2015" },
-  { component: "Gemcitabine + piroxicam", source: "Marconato et al. JAVMA", n: "38 dogs", year: "2011" },
-  { component: "Toceranib in TCC", source: "Gustafson & Biller JAAHA", n: "37 dogs", year: "2019" },
-  { component: "ChEMBL IC50 / MW / SMILES", source: "ChEMBL database (EBI)", n: "—", year: "2024" },
+  { component: "Piroxicam ORR", source: "Knapp et al. JVIM", n: "34 dogs", year: "1994" },
+  { component: "Mitoxantrone + piroxicam ORR", source: "Henry et al. Clin Cancer Res", n: "48 dogs", year: "2003" },
+  { component: "Carboplatin + piroxicam ORR", source: "Boria et al. Vet Comp Oncol", n: "31 dogs", year: "2005" },
+  { component: "Vinblastine ORR", source: "Allstadt et al. JVIM", n: "36 dogs", year: "2015" },
+  { component: "Gemcitabine + piroxicam ORR", source: "Robat et al. 2012 (PMID 22251430)", n: "10 dogs", year: "2012" },
+  { component: "Toceranib ORR", source: "Bernabe et al. 2013 (PMID 23279175)", n: "30 dogs", year: "2013" },
+  { component: "Toceranib VERIFIED PK", source: "Henry et al. 2009 (PMID 19185954)", n: "—", year: "2009" },
 ];
 
 const limitations = [
   {
     title: "No prospective validation",
-    body: "The scorer has not been tested against a held-out cohort of canine TCC patients with known outcomes. Rankings are derived from published evidence tiers and a hand-crafted scoring formula, not from a trained ML model with cross-validated performance metrics. There is no AUC, sensitivity, or specificity statistic for the ranking itself.",
+    body: "The scorer has not been tested against a held-out cohort of canine TCC patients with known outcomes. Rankings are derived from published canine ORR anchors and a deterministic ORR-anchored formula, not from a trained ML model with cross-validated performance metrics. There is no AUC, sensitivity, or specificity statistic for the ranking itself.",
   },
   {
     title: "Breed BRAF priors from observational submission data",
     body: "Breed-specific BRAF priors (e.g., Shetland Sheepdog 72%) are odds ratios from diagnostic submissions (Appenzeller et al. 2025, n=8,365), not prevalence estimates from confirmed TCC cases. Breeds with high submission rates may have inflated priors.",
   },
   {
-    title: "Seed IC50/Cmax data are in vitro proxies",
-    body: "ChEMBL IC50 values are from in vitro assays (human or canine cell lines). Cmax values are from published PK studies but do not account for individual patient pharmacokinetics, protein binding, or tumor penetration. The gap ratio is a pharmacological proxy, not a validated PK/PD model.",
+    title: "Only toceranib has VERIFIED canine PK",
+    body: "A drug is VERIFIED only when IC50, Cmax, and PPB all come from a primary canine study. At launch only toceranib meets that bar. Other panel drugs are scored and ranked with feasibility_verdict=INCOMPLETE_PK — incomplete PK is reported honestly, not hidden behind a quarantine score of zero.",
   },
   {
     title: "Expression panel is rarely available in clinical practice",
-    body: "The 20% target score weight is effectively zero for most clinical cases (no RNA-seq). In practice, the scorer operates as a 2-factor model: evidence tier (40%) + BRAF bonus (40%). The gene panel is included for future-proofing as liquid biopsy and targeted panels become more accessible.",
+    body: "Without RNA-seq, target_delta is zero. In practice the scorer is ORR × evidence confidence plus patient-specific BRAF deltas. The gene panel is included for future-proofing as liquid biopsy and targeted panels become more accessible.",
   },
   {
-    title: "Tier B drugs are indistinguishable without expression data",
-    body: "Carboplatin, gemcitabine, and vinblastine all score identically (0.28). The Allstadt 2015 RCT confirms no significant difference between mitoxantrone and carboplatin (PFI 106 vs 73.5 days, p=0.62) — so this is scientifically defensible, but the ranking provides no guidance for choosing among Tier B agents.",
+    title: "ORR anchors differ in trial design and sample size",
+    body: "Gemcitabine ORR (40%, Robat 2012) is from an n=10 combination trial — insufficient for a monotherapy claim. Tier B scores (gemcitabine 0.28, carboplatin 0.266, vinblastine 0.154) separate via ORR × 0.7 confidence, not via expression data.",
   },
   {
     title: "BRAF status does not predict survival",
     body: "Gedon et al. 2021 (n=79) found BRAF mutation status was NOT an independent prognostic factor for overall survival (MST BRAF+ 214 days vs BRAF− 359 days, p=0.055). Treatment type and tumor location were the significant factors. VetOnco uses BRAF to guide drug selection (mechanistically justified) but makes no survival prediction based on BRAF status.",
   },
   {
-    title: "Trametinib is off-label with minimal canine-specific data",
-    body: "The C-tier designation reflects this. The 0.03 mg/kg dose is extrapolated from human dosing; no published canine TCC clinical trial exists for trametinib. The MEK inhibitor rationale is sound (Thomas 2023 identified MAP2K1 deletions as alternative MAPK activators), but clinical safety and efficacy in dogs are unestablished.",
+    title: "Trametinib is off-label with no published canine TCC ORR",
+    body: "The C-tier confidence (0.4) and BRAF deltas (+0.20 / −0.15 / +0.05) reflect mechanistic MEK rationale without a canine ORR anchor. The 0.03 mg/kg dose is extrapolated from human dosing; clinical safety and efficacy in dogs are unestablished.",
   },
 ];
 
@@ -256,7 +262,7 @@ export function HowItWorks() {
                 num={1}
                 title="TCC Scorer"
                 input="BRAF status, MSH2 loss, breed, gene expression (optional)"
-                output="Ranked list of 7 PASS drugs with scores (0–1) and evidence tier; 3 QUARANTINE flags with molecular rationale"
+                output="7 scored drugs (ORR-anchored ranks 0–1); 1 VERIFIED PK (toceranib); incomplete PK reported as INCOMPLETE_PK — not omitted"
               />
               <PipelineStep
                 num={2}
@@ -286,28 +292,34 @@ export function HowItWorks() {
           </div>
 
           <div>
-            <h3 className="font-semibold text-white mb-3">Drug Panel — 7 PASS Drugs</h3>
+            <h3 className="font-semibold text-white mb-3">Drug Panel — 7 Scored / 1 VERIFIED PK</h3>
+            <p className="text-sm text-gray-400 mb-3">
+              Every panel drug is scored and ranked. Only toceranib has VERIFIED primary canine PK (IC50 + Cmax + PPB). The other six return <span className="text-gray-300 font-medium">INCOMPLETE_PK</span> — incomplete PK is reported on the recommendation, not used to hide the drug from the ranking.
+            </p>
             <Table
-              headers={["Drug", "Mechanism", "Tier", "Typical Dose", "Route"]}
+              headers={["Drug", "Mechanism", "Tier", "PK Status", "Typical Dose", "Route"]}
               rows={[
-                ["Piroxicam", "COX-2 inhibitor / anti-angiogenic", "A", "0.3 mg/kg q24h", "PO"],
-                ["Toceranib", "VEGFR2 / PDGFR / KIT inhibitor", "A", "2.75 mg/kg q48h", "PO"],
-                ["Mitoxantrone", "Topoisomerase II inhibitor", "A", "5.5 mg/m² q21d", "IV"],
-                ["Vinblastine", "Vinca alkaloid / microtubule inhibitor", "B", "2.0 mg/m² q7d", "IV"],
-                ["Carboplatin", "Platinum alkylating agent", "B", "300 mg/m² q21d", "IV"],
-                ["Gemcitabine", "Nucleoside analog", "B", "800 mg/m² q7d", "IV"],
-                ["Trametinib", "MEK inhibitor (BRAF+ only)", "C", "0.03 mg/kg q24h", "PO"],
+                ["Toceranib", "VEGFR2 / PDGFR / KIT inhibitor", "A", "VERIFIED", "2.75 mg/kg q48h", "PO"],
+                ["Mitoxantrone", "Topoisomerase II inhibitor", "A", "INCOMPLETE_PK", "5.5 mg/m² q21d", "IV"],
+                ["Gemcitabine", "Nucleoside analog", "B", "INCOMPLETE_PK", "800 mg/m² q7d", "IV"],
+                ["Carboplatin", "Platinum alkylating agent", "B", "INCOMPLETE_PK", "300 mg/m² q21d", "IV"],
+                ["Trametinib", "MEK inhibitor (BRAF+ only)", "C", "INCOMPLETE_PK", "0.03 mg/kg q24h", "PO"],
+                ["Piroxicam", "COX-2 inhibitor / anti-angiogenic", "A", "INCOMPLETE_PK", "0.3 mg/kg q24h", "PO"],
+                ["Vinblastine", "Vinca alkaloid / microtubule inhibitor", "B", "INCOMPLETE_PK", "2.0 mg/m² q7d", "IV"],
               ]}
             />
           </div>
 
           <div>
-            <h3 className="font-semibold text-white mb-3">3 QUARANTINE Drugs — Why They Are Excluded</h3>
+            <h3 className="font-semibold text-white mb-3">Out-of-Panel Agents — Not Scored</h3>
+            <p className="text-sm text-gray-400 mb-3">
+              These agents are <span className="text-gray-300 font-medium">not on the scorer panel</span>. They are not a quarantine list returned by the scorer — the scorer returns <span className="text-gray-300 font-medium">quarantined = []</span> and reports incomplete PK via feasibility_verdict instead.
+            </p>
             <div className="space-y-3">
               {[
-                { drug: "Vemurafenib", reason: "Targets human BRAF V600E, not canine V595E. Jung et al. 2021 confirmed paradoxical MAPK activation in canine TCC cell lines — the drug activates rather than inhibits the pathway." },
-                { drug: "Dabrafenib", reason: "Same V600E-specific mechanism as vemurafenib. Same molecular mismatch with canine V595E." },
-                { drug: "Erdafitinib", reason: "FGFR3 amplification is not validated as a canine TCC driver (Thomas et al. 2023). No canine PK/PD data. Included in human bladder cancer guidelines but not appropriate for canine TCC without further validation." },
+                { drug: "Vemurafenib", reason: "Out of panel. Targets human BRAF V600E, not canine V595E. Jung et al. 2021 confirmed paradoxical MAPK activation in canine TCC cell lines — the drug activates rather than inhibits the pathway." },
+                { drug: "Dabrafenib", reason: "Out of panel. Same V600E-specific mechanism as vemurafenib. Same molecular mismatch with canine V595E." },
+                { drug: "Erdafitinib", reason: "Out of panel. FGFR3 amplification is not validated as a canine TCC driver (Thomas et al. 2023). No canine PK/PD data. Human bladder-cancer guidelines do not make it appropriate for canine TCC without further validation." },
               ].map(({ drug, reason }) => (
                 <div key={drug} className="flex gap-3 p-4 rounded-lg bg-red-900/10 border border-red-700/30">
                   <XCircle className="h-5 w-5 text-red-400 flex-shrink-0 mt-0.5" />
@@ -343,26 +355,25 @@ export function HowItWorks() {
           <div>
             <h3 className="font-semibold text-white mb-3">Scoring Formula</h3>
             <div className="bg-gray-800 rounded-lg p-4 font-mono text-sm text-blue-300 mb-3">
-              score = clip(0.4 × evidence_tier_weight + 0.4 × braf_bonus + 0.2 × target_score, 0, 1)
+              {SCORING_FORMULA}
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="p-4 rounded-lg bg-gray-800/60">
-                <p className="text-xs font-semibold text-gray-400 uppercase mb-2">Evidence Tier Weights</p>
-                <p className="text-sm text-gray-300">Tier A (piroxicam, toceranib, mitoxantrone): <span className="text-white font-medium">1.0</span></p>
-                <p className="text-sm text-gray-300">Tier B (vinblastine, carboplatin, gemcitabine): <span className="text-white font-medium">0.7</span></p>
-                <p className="text-sm text-gray-300">Tier C (trametinib): <span className="text-white font-medium">0.4</span></p>
+                <p className="text-xs font-semibold text-gray-400 uppercase mb-2">ORR × Confidence</p>
+                <p className="text-sm text-gray-300">orr_base = published canine TCC ORR (0 if none)</p>
+                <p className="text-sm text-gray-300">Tier A confidence: <span className="text-white font-medium">1.0</span></p>
+                <p className="text-sm text-gray-300">Tier B confidence: <span className="text-white font-medium">0.7</span></p>
+                <p className="text-sm text-gray-300">Tier C confidence: <span className="text-white font-medium">0.4</span></p>
               </div>
               <div className="p-4 rounded-lg bg-gray-800/60">
-                <p className="text-xs font-semibold text-gray-400 uppercase mb-2">BRAF Bonus</p>
-                <p className="text-sm text-gray-300">Trametinib + BRAF+: <span className="text-white font-medium">+1.0</span></p>
-                <p className="text-sm text-gray-300">Toceranib + BRAF+: <span className="text-white font-medium">+0.6</span></p>
-                <p className="text-sm text-gray-300">Toceranib + unknown: <span className="text-white font-medium">+0.2</span></p>
-                <p className="text-sm text-gray-300">Trametinib + BRAF−: <span className="text-white font-medium">−0.5</span></p>
+                <p className="text-xs font-semibold text-gray-400 uppercase mb-2">BRAF Deltas</p>
+                <p className="text-sm text-gray-300">Toceranib BRAF+ / − / unk: <span className="text-white font-medium">+0.12 / 0 / +0.05</span></p>
+                <p className="text-sm text-gray-300">Trametinib BRAF+ / − / unk: <span className="text-white font-medium">+0.20 / −0.15 / +0.05</span></p>
                 <p className="text-sm text-gray-300">All others: <span className="text-white font-medium">0.0</span></p>
               </div>
               <div className="p-4 rounded-lg bg-gray-800/60">
-                <p className="text-xs font-semibold text-gray-400 uppercase mb-2">Target Score</p>
-                <p className="text-sm text-gray-300">Weighted sum of log2FC for drug targets across 19-gene panel (Tier A weight 1.0, B 0.7, C 0.4). Normalized to [0,1]. Zero when no expression data provided.</p>
+                <p className="text-xs font-semibold text-gray-400 uppercase mb-2">Target Delta</p>
+                <p className="text-sm text-gray-300">Expression-weighted adjustment across drug targets (approx. ±0.10). Zero when no expression data is provided.</p>
               </div>
             </div>
           </div>
@@ -399,7 +410,7 @@ export function HowItWorks() {
               </table>
             </div>
             <p className="text-xs text-gray-500 mt-2">
-              Key finding: BRAF status is the only differentiator between Tier A drugs. Piroxicam and mitoxantrone score identically (0.40) regardless of any input. Tier B drugs are indistinguishable without expression data.
+              Key finding (BRAF+, no expression): toceranib 0.38 → mitoxantrone 0.35 → gemcitabine 0.28 → carboplatin 0.266 → trametinib 0.2 → piroxicam 0.18 → vinblastine 0.154. Scores are ORR-anchored; BRAF deltas separate toceranib and trametinib only.
             </p>
           </div>
 

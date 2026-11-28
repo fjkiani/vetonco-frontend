@@ -12,6 +12,7 @@ import { Button } from "../components/ui/Button";
 import { RecipeCard } from "../components/recipe/RecipeCard";
 import { useStore } from "../lib/store";
 import { api } from "../lib/api";
+import { normalizeRecipe } from "../lib/utils";
 import type { RecipeCardFull } from "../types/api";
 
 const STANDARD_DRUGS = ["toceranib"];
@@ -32,8 +33,13 @@ export function PetRecipe() {
   if (!pet) return <div className="text-gray-500 p-8">Patient not found.</div>;
 
   const agentRecipe: RecipeCardFull | null =
-    activeRun.petId === id && activeRun.result?.recipe_data
-      ? (activeRun.result.recipe_data as RecipeCardFull)
+    activeRun.petId === id && activeRun.result?.recipe
+      ? normalizeRecipe(activeRun.result.recipe, {
+          pet_name: pet.name,
+          breed: pet.breed,
+          weight_kg: pet.weight_kg,
+          prescribing_vet: pet.prescribing_vet ?? "VetOnco System",
+        })
       : null;
 
   const displayRecipe = agentRecipe ?? recipe;
@@ -45,11 +51,8 @@ export function PetRecipe() {
       const token = await getToken();
 
       const drugs =
-        activeRun.petId === id && activeRun.result?.dosage_data?.length
-          ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            (activeRun.result.dosage_data as any[])
-              .map((d: any) => d.drug)
-              .filter(Boolean)
+        activeRun.petId === id && activeRun.result?.dosages?.length
+          ? activeRun.result.dosages.map((d) => d.drug).filter(Boolean)
           : STANDARD_DRUGS;
 
       const raw = await api.recipe(

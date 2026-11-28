@@ -30,11 +30,10 @@ export function PetDosage() {
 
   if (!pet) return <div className="text-gray-500">Patient not found.</div>;
 
-  // If the active agent run belongs to this pet and has dosage_data, use it directly
+  // H1/H5 complete payload uses `dosages` (not dosage_data)
   const agentDoses: DoseResult[] =
-    activeRun.petId === id && activeRun.result?.dosage_data?.length
-      ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (activeRun.result.dosage_data as any[]).map(normalizeDose)
+    activeRun.petId === id && activeRun.result?.dosages?.length
+      ? activeRun.result.dosages.map(normalizeDose)
       : [];
 
   const doses = agentDoses.length > 0 ? agentDoses : manualDoses;

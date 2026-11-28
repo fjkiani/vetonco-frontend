@@ -28,11 +28,10 @@ export function PetCompounds() {
 
   if (!pet) return <div className="text-gray-500">Patient not found.</div>;
 
-  // If the active agent run belongs to this pet and has chembl_data, use it directly
+  // H1/H5 complete payload uses `compounds` (not chembl_data)
   const agentCompounds: CompoundData[] =
-    activeRun.petId === id && activeRun.result?.chembl_data?.length
-      ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (activeRun.result.chembl_data as any[]).map(normalizeCompound)
+    activeRun.petId === id && activeRun.result?.compounds?.length
+      ? activeRun.result.compounds.map(normalizeCompound)
       : [];
 
   // Displayed compounds: prefer agent results, fall back to manually fetched
