@@ -11,7 +11,8 @@
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
     "test": "vitest run",
     "test:contract": "vitest run src/lib/analyzeContract.test.ts",
-    "check": "npm run typecheck && npm run test:contract"
+    "test:sot": "vitest run src/routes/HowItWorks.sot.test.ts",
+    "check": "npm run typecheck && npm run test:contract && npm run test:sot"
   },
   "dependencies": {
     "@clerk/clerk-react": "^5.61.6",
