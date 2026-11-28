@@ -3,12 +3,13 @@ import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Pill, ChevronDown, ChevronUp } from "lucide-react";
 import { useState } from "react";
-import type { DrugRecommendation } from "../../types/api";
+import type { DrugRecommendation, EvidenceTier } from "../../types/api";
+import { getDrugScore } from "../../lib/analyzeContract";
 
-const tierConfig = {
-  A: { variant: "success" as const, label: "Tier A" },
-  B: { variant: "info" as const, label: "Tier B" },
-  C: { variant: "muted" as const, label: "Tier C" },
+const tierConfig: Record<EvidenceTier, { variant: "success" | "info" | "muted"; label: string }> = {
+  A: { variant: "success", label: "Tier A" },
+  B: { variant: "info", label: "Tier B" },
+  C: { variant: "muted", label: "Tier C" },
 };
 
 function ScoreBar({ score }: { score: number }) {
@@ -25,6 +26,16 @@ function ScoreBar({ score }: { score: number }) {
   );
 }
 
+function feasibilityVariant(
+  v: string | null | undefined
+): "success" | "warning" | "danger" | "muted" | "info" {
+  if (v === "PASS") return "success";
+  if (v === "CONDITIONAL") return "warning";
+  if (v === "FAIL" || v === "QUARANTINED") return "danger";
+  if (v === "INCOMPLETE_PK") return "info";
+  return "muted";
+}
+
 interface DrugRankingCardProps {
   drug: DrugRecommendation;
   rank: number;
@@ -33,11 +44,13 @@ interface DrugRankingCardProps {
 
 export function DrugRankingCard({ drug, rank, onDose }: DrugRankingCardProps) {
   const [expanded, setExpanded] = useState(false);
-  const tier = tierConfig[drug.tier] ?? tierConfig.C;
+  const tierKey = (drug.evidence_tier ?? "C") as EvidenceTier;
+  const tier = tierConfig[tierKey] ?? tierConfig.C;
+  const score = getDrugScore(drug);
+  const braf = (drug.braf_requirement ?? "").toLowerCase();
 
   return (
     <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-4">
-      {/* Header row */}
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="flex items-center gap-3">
           <div className="h-8 w-8 rounded-full bg-blue-50 flex items-center justify-center text-sm font-bold text-blue-600">
@@ -47,8 +60,20 @@ export function DrugRankingCard({ drug, rank, onDose }: DrugRankingCardProps) {
             <h3 className="text-sm font-semibold text-gray-900 capitalize">{drug.drug}</h3>
             <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
               <Badge variant={tier.variant}>{tier.label}</Badge>
-              {drug.braf_required && <Badge variant="warning">BRAF required</Badge>}
-              {drug.braf_preferred && !drug.braf_required && <Badge variant="outline">BRAF preferred</Badge>}
+              {drug.feasibility_verdict && (
+                <Badge variant={feasibilityVariant(drug.feasibility_verdict)}>
+                  {drug.feasibility_verdict}
+                </Badge>
+              )}
+              {drug.pk_status && (
+                <Badge variant={drug.pk_status === "VERIFIED" ? "success" : "muted"}>
+                  {drug.pk_status}
+                </Badge>
+              )}
+              {braf.includes("required") && <Badge variant="warning">BRAF required</Badge>}
+              {braf.includes("prefer") && !braf.includes("required") && (
+                <Badge variant="outline">BRAF preferred</Badge>
+              )}
             </div>
           </div>
         </div>
@@ -64,16 +89,15 @@ export function DrugRankingCard({ drug, rank, onDose }: DrugRankingCardProps) {
         </div>
       </div>
 
-      {/* Score bar */}
       <div className="mb-3">
         <div className="flex justify-between text-xs text-gray-500 mb-1">
-          <span>Fit Score</span>
+          <span>Score</span>
+          {drug.orr != null && <span>ORR {drug.orr}</span>}
         </div>
-        <ScoreBar score={drug.fit_score} />
+        <ScoreBar score={score} />
       </div>
 
-      {/* Targets */}
-      {drug.targets.length > 0 && (
+      {drug.targets?.length > 0 && (
         <div className="flex flex-wrap gap-1 mb-3">
           {drug.targets.map((t) => (
             <span key={t} className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded font-mono">
@@ -83,18 +107,20 @@ export function DrugRankingCard({ drug, rank, onDose }: DrugRankingCardProps) {
         </div>
       )}
 
-      {/* Rationale (expandable) */}
       {expanded && (
         <div className="pt-3 border-t border-gray-100 space-y-2">
+          {drug.mechanism && (
+            <div>
+              <p className="text-xs font-medium text-gray-500 mb-1">Mechanism</p>
+              <p className="text-sm text-gray-700">{drug.mechanism}</p>
+            </div>
+          )}
           <div>
             <p className="text-xs font-medium text-gray-500 mb-1">Scoring Rationale</p>
             <p className="text-sm text-gray-700">{drug.rationale}</p>
           </div>
-          {drug.llm_rationale && (
-            <div>
-              <p className="text-xs font-medium text-gray-500 mb-1">AI Rationale</p>
-              <p className="text-sm text-gray-700 italic">{drug.llm_rationale}</p>
-            </div>
+          {drug.gap_ratio != null && (
+            <p className="text-xs text-gray-500">Gap ratio: {drug.gap_ratio}</p>
           )}
         </div>
       )}

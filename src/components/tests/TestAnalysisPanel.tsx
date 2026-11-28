@@ -54,7 +54,7 @@ export function TestAnalysisPanel({ result }: TestAnalysisPanelProps) {
                   <GradeIndicator grade={alert.grade} />
                   <span className="text-xs text-gray-500">= {alert.value}</span>
                 </div>
-                <p className="text-sm text-gray-700">{alert.action}</p>
+                <p className="text-sm text-gray-700">{alert.action ?? alert.message}</p>
               </div>
             </div>
           ))}

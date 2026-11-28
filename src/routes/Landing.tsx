@@ -1,8 +1,8 @@
 import { Link } from "react-router-dom";
 import { SignedIn, SignedOut } from "@clerk/clerk-react";
 import {
-  Dog, Zap, FlaskConical, Activity, Shield,
-  BookOpen, ArrowRight, CheckCircle, ChevronRight,
+  Dog, Zap, FlaskConical, Activity,
+  ArrowRight, CheckCircle, ChevronRight,
   Microscope, TrendingUp, Lock,
 } from "lucide-react";
 import { Button } from "../components/ui/Button";

@@ -9,13 +9,18 @@ import { RecipeCard } from "../components/recipe/RecipeCard";
 import { useStore } from "../lib/store";
 import { streamAgentRun } from "../lib/agentStream";
 import { normalizeDose, normalizeRecipe } from "../lib/utils";
+import {
+  getQuarantined,
+  getRationale,
+  getSubtype,
+  tryGetRecommendations,
+} from "../lib/analyzeContract";
 import type { TraceEvent } from "../types/agent";
 
 export function PetAnalyze() {
   const { id } = useParams<{ id: string }>();
   const { getToken } = useAuth();
 
-  // Select raw state — never call functions inside selectors (causes infinite re-render)
   const pets = useStore((s) => s.pets);
   const activeRun = useStore((s) => s.activeRun);
   const startRun = useStore((s) => s.startRun);
@@ -33,10 +38,36 @@ export function PetAnalyze() {
   const isComplete = activeRun.status === "complete";
   const result = activeRun.result;
 
-  // Normalize backend field names → frontend types
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const normalizedDoses = (result?.dosage_data ?? []).map((d: any) => normalizeDose(d));
-  const normalizedRecipe = result?.recipe_data ? normalizeRecipe(result.recipe_data) : null;
+  const recommendations = result ? tryGetRecommendations(result) : [];
+  const quarantined = result
+    ? (() => {
+        try {
+          return getQuarantined(result);
+        } catch {
+          return [];
+        }
+      })()
+    : [];
+  const subtype = result ? getSubtype(result) : null;
+  const rationale = result
+    ? (() => {
+        try {
+          return getRationale(result);
+        } catch {
+          return null;
+        }
+      })()
+    : null;
+
+  const normalizedDoses = (result?.dosages ?? []).map((d) => normalizeDose(d));
+  const normalizedRecipe = result?.recipe
+    ? normalizeRecipe(result.recipe, {
+        pet_name: pet.name,
+        breed: pet.breed,
+        weight_kg: pet.weight_kg,
+        prescribing_vet: pet.prescribing_vet ?? "Unknown",
+      })
+    : null;
 
   const handleRun = async () => {
     const token = await getToken();
@@ -63,11 +94,12 @@ export function PetAnalyze() {
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Agent Analysis</h1>
-          <p className="text-gray-500 mt-1">{pet.name} · {pet.breed} · {pet.weight_kg} kg</p>
+          <p className="text-gray-500 mt-1">
+            {pet.name} · {pet.breed} · {pet.weight_kg} kg
+          </p>
         </div>
         <div className="flex gap-2">
           {(isComplete || activeRun.status === "error") && (
@@ -86,34 +118,26 @@ export function PetAnalyze() {
         </div>
       </div>
 
-      {/* Agent trace panel — always visible */}
       <AgentTracePanel />
 
-      {/* Results — shown after completion */}
       {isComplete && result && (
         <div className="space-y-6">
-          {/* Subtype + rationale */}
           <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <div className="flex items-center gap-3 mb-3">
-              <h2 className="text-lg font-bold text-gray-900">{result.score_result?.subtype}</h2>
+              <h2 className="text-lg font-bold text-gray-900">{subtype}</h2>
             </div>
-            {result.rationale_text && (
-              <p className="text-sm text-gray-700 leading-relaxed">{result.rationale_text}</p>
+            {rationale && (
+              <p className="text-sm text-gray-700 leading-relaxed">{rationale}</p>
             )}
           </div>
 
-          {/* Drug ranking */}
-          {result.score_result?.ranked_drugs?.length > 0 && (
+          {recommendations.length > 0 && (
             <div>
               <h2 className="text-base font-semibold text-gray-800 mb-3">Drug Recommendations</h2>
-              <DrugGrid
-                drugs={result.score_result.ranked_drugs}
-                quarantine={result.score_result.quarantine_drugs}
-              />
+              <DrugGrid drugs={recommendations} quarantine={quarantined} />
             </div>
           )}
 
-          {/* Dosage — normalized from backend field names */}
           {normalizedDoses.length > 0 && (
             <div>
               <h2 className="text-base font-semibold text-gray-800 mb-3">Dosage Panel</h2>
@@ -125,7 +149,6 @@ export function PetAnalyze() {
             </div>
           )}
 
-          {/* Recipe — normalized from backend field names */}
           {normalizedRecipe && (
             <div>
               <h2 className="text-base font-semibold text-gray-800 mb-3">Prescription Recipe</h2>

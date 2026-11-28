@@ -1,4 +1,16 @@
-import type { TCCResult, DoseResult, RecipeCard, TestAnalysisResult } from "./api";
+/**
+ * Agent / SSE types — aligned with backend `build_pipeline_result` (H1+H5).
+ */
+import type {
+  CompoundData,
+  DoseResult,
+  DrugRecommendation,
+  RecipeCard,
+  TCCResult,
+  TestAnalysisResult,
+} from "./api";
+
+export type { CompoundData, DoseResult, DrugRecommendation, RecipeCard, TCCResult };
 
 export interface TraceEvent {
   node: string;
@@ -11,39 +23,24 @@ export interface TraceEvent {
   error?: string | null;
 }
 
-export interface DrugRecommendation {
-  drug: string;
-  rank: number;
-  fit_score: number;
-  tier: "A" | "B" | "C";
-  targets: string[];
-  braf_required: boolean;
-  braf_preferred: boolean;
-  rationale: string;
-  llm_rationale?: string;
-}
-
-export interface CompoundData {
-  drug: string;
-  chembl_id: string;
-  mw: number;
-  ic50_nm: number | null;
-  cmax_nm: number | null;
-  gap_ratio: number | null;
-  achievability: "ACHIEVABLE" | "MARGINAL" | "UNACHIEVABLE" | "UNKNOWN";
-  smiles: string | null;
-}
-
+/**
+ * Final SSE `complete` payload from `/api/canine/agent/run`.
+ * Flat H1/H5 shape — NOT nested `score_result.ranked_drugs`.
+ */
 export interface AgentRunResult {
+  event?: "complete";
   pet_name: string;
   breed: string;
   braf_status: string;
-  score_result: TCCResult;
-  chembl_data: CompoundData[];
-  dosage_data: DoseResult[];
-  recipe_data: RecipeCard;
-  rationale_text: string;
-  pipeline_summary: string;
+  subtype: string | null;
+  braf_probability: number | null;
+  recommendations: DrugRecommendation[];
+  quarantined: DrugRecommendation[];
+  compounds: CompoundData[] | Record<string, unknown>[];
+  dosages: DoseResult[];
+  recipe: RecipeCard | Record<string, unknown> | null;
+  rationale: string | null;
+  pipeline_summary: string | null;
   trace: TraceEvent[];
   errors: string[];
   complete: boolean;
@@ -62,15 +59,18 @@ export interface MonitoringAlert {
 export interface MonitoringResult {
   pet_id: string;
   pet_name: string;
-  trend_analysis: Record<string, {
-    test_type: string;
-    values: number[];
-    slope: number;
-    trend: string;
-    latest: number;
-    severity: string;
-    n_readings: number;
-  }>;
+  trend_analysis: Record<
+    string,
+    {
+      test_type: string;
+      values: number[];
+      slope: number;
+      trend: string;
+      latest: number;
+      severity: string;
+      n_readings: number;
+    }
+  >;
   alerts: MonitoringAlert[];
   monitoring_summary: string | null;
   trace: TraceEvent[];

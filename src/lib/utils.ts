@@ -1,6 +1,7 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
-import type { CompoundData, DoseResult, RecipeCard } from "../types/api";
+import type { CompoundData, DoseResult, PharmacistDrugEntry, RecipeCard } from "../types/api";
+import { assertPharmacistDrugEntry } from "./analyzeContract";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -13,7 +14,9 @@ export function formatDuration(ms: number): string {
 
 export function formatDate(ts: number | string): string {
   return new Date(ts).toLocaleDateString("en-US", {
-    month: "short", day: "numeric", year: "numeric",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
   });
 }
 
@@ -22,13 +25,7 @@ export function computeBSA(weight_kg: number): number {
 }
 
 /**
- * Normalize a raw compound object from the backend into the frontend CompoundData shape.
- *
- * Backend ChEMBLCompound dataclass uses:
- *   name (not drug), achievable: bool (not achievability: string)
- *
- * Frontend CompoundData uses:
- *   drug, achievability: "ACHIEVABLE" | "MARGINAL" | "UNACHIEVABLE" | "UNKNOWN"
+ * Map backend ChEMBL CompoundData (`name`, `achievable`) → UI CompoundData.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function normalizeCompound(raw: any): CompoundData {
@@ -50,86 +47,112 @@ export function normalizeCompound(raw: any): CompoundData {
     gap_ratio: raw.gap_ratio ?? null,
     achievability,
     smiles: raw.smiles ?? null,
+    mechanism: raw.mechanism ?? null,
+    targets: raw.targets ?? [],
   };
 }
 
 /**
- * Normalize a raw dose object from the backend into the frontend DoseResult shape.
- *
- * Backend DoseResult dataclass fields:
- *   drug, weight_kg, bsa_m2, dose_mg, dose_per_kg, schedule, route,
- *   renal_adjustment, hepatic_adjustment, final_dose_mg, notes, warnings
- *
- * Frontend DoseResult fields:
- *   drug, weight_kg, dose_mg, dose_mg_per_kg, frequency, route,
- *   adjustments, hold, hold_reason
+ * Normalize backend DoseResult — preserve H1 dosing fields (no frequency/hold invent).
+ * HOLD is derived from renal/hepatic adjustment or zero final dose.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function normalizeDose(raw: any): DoseResult {
-  const finalDose = raw.final_dose_mg ?? raw.dose_mg ?? 0;
-  const isHeld = finalDose === 0 || raw.hold === true;
-
-  const adjustments: string[] = [];
-  if (Array.isArray(raw.warnings)) adjustments.push(...raw.warnings);
-  if (Array.isArray(raw.adjustments)) adjustments.push(...raw.adjustments);
-  if (raw.renal_adjustment && raw.renal_adjustment !== "none") {
-    adjustments.push(`Renal adjustment: ${raw.renal_adjustment}`);
-  }
-  if (raw.hepatic_adjustment && raw.hepatic_adjustment !== "none") {
-    adjustments.push(`Hepatic adjustment: ${raw.hepatic_adjustment}`);
-  }
+  const finalDose = Number(raw.final_dose_mg ?? raw.dose_mg ?? 0);
+  const renal = String(raw.renal_adjustment ?? "none");
+  const hepatic = String(raw.hepatic_adjustment ?? "none");
+  const warnings: string[] = Array.isArray(raw.warnings) ? [...raw.warnings] : [];
 
   return {
     drug: raw.drug ?? "unknown",
-    weight_kg: raw.weight_kg ?? 0,
-    dose_mg: finalDose,
-    dose_mg_per_kg: raw.dose_per_kg ?? raw.dose_mg_per_kg ?? (finalDose && raw.weight_kg ? finalDose / raw.weight_kg : 0),
-    frequency: raw.schedule ?? raw.frequency ?? "—",
+    weight_kg: Number(raw.weight_kg ?? 0),
+    bsa_m2: raw.bsa_m2 ?? null,
+    dose_mg: Number(raw.dose_mg ?? finalDose),
+    dose_per_kg: Number(
+      raw.dose_per_kg ??
+        (finalDose && raw.weight_kg ? finalDose / Number(raw.weight_kg) : 0)
+    ),
+    schedule: raw.schedule ?? "—",
     route: raw.route ?? "oral",
-    adjustments,
-    hold: isHeld,
-    hold_reason: isHeld ? (raw.notes ?? raw.hold_reason ?? "Drug held — see clinical notes") : null,
+    renal_adjustment: renal,
+    hepatic_adjustment: hepatic,
+    final_dose_mg: finalDose,
+    notes: raw.notes ?? "",
+    warnings,
   };
 }
 
-/**
- * Normalize a raw recipe card from the backend into the frontend RecipeCard shape.
- *
- * Backend RecipeCard dataclass fields:
- *   pet_name, species, breed, weight_kg, bsa_m2, prescribing_vet,
- *   date_issued, drugs (list[dict] with schedule/final_dose_mg), interactions,
- *   monitoring, printable_text
- *
- * Frontend RecipeCard fields:
- *   pet_name, breed, weight_kg, prescribing_vet, date, drugs (with frequency/dose_mg),
- *   monitoring_schedule, notes
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function normalizeRecipe(raw: any): RecipeCard {
-  // Normalize each drug entry
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const drugs = (raw.drugs ?? []).map((d: any) => ({
-    drug: d.drug ?? "unknown",
-    dose_mg: d.final_dose_mg ?? d.dose_mg ?? 0,
-    frequency: d.schedule ?? d.frequency ?? "—",
-    route: d.route ?? "oral",
-    duration: d.duration ?? "Per protocol",
-  }));
+export function doseIsHeld(dose: DoseResult): boolean {
+  return (
+    dose.final_dose_mg === 0 ||
+    dose.renal_adjustment === "hold" ||
+    dose.hepatic_adjustment === "hold"
+  );
+}
 
-  // Build notes from interactions if present
-  const interactions: string[] = raw.interactions ?? [];
-  const notes = interactions.length > 0
-    ? `Drug interactions: ${interactions.join(" | ")}`
-    : (raw.notes ?? "");
+/**
+ * Normalize recipe to RecipeCardFull while preserving PharmacistDrugEntry fields.
+ * Pipeline recipe may omit identity — fill from context; never strip H5 drug fields.
+ */
+export function normalizeRecipe(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  raw: any,
+  ctx?: {
+    pet_name?: string;
+    breed?: string;
+    weight_kg?: number;
+    prescribing_vet?: string;
+  }
+): RecipeCard {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const drugs: PharmacistDrugEntry[] = (raw.drugs ?? []).map((d: any, i: number) => {
+    // Reject v1-only keys — do not silently remap dose_mg/frequency as H5
+    if (d?.final_dose_mg == null && d?.dose_mg != null) {
+      throw new Error(`legacy dose_mg without final_dose_mg at drugs[${i}]`);
+    }
+    if (d?.schedule == null && d?.frequency != null) {
+      throw new Error(`legacy frequency without schedule at drugs[${i}]`);
+    }
+
+    const entry: PharmacistDrugEntry = {
+      drug: d.drug ?? "unknown",
+      final_dose_mg: Number(d.final_dose_mg ?? 0),
+      dose_per_kg: Number(d.dose_per_kg ?? 0),
+      schedule: d.schedule ?? "—",
+      route: d.route ?? "oral",
+      renal_adjustment: d.renal_adjustment ?? "none",
+      hepatic_adjustment: d.hepatic_adjustment ?? "none",
+      warnings: Array.isArray(d.warnings) ? d.warnings : [],
+      notes: d.notes ?? "",
+      pk_status: d.pk_status ?? "UNVERIFIED",
+      orr_source: d.orr_source ?? null,
+      concentration_mg_ml: d.concentration_mg_ml ?? null,
+      vehicle: d.vehicle ?? null,
+      quantity_to_dispense: d.quantity_to_dispense ?? "Quantity per prescriber",
+      beyond_use_date_days: Number(d.beyond_use_date_days ?? 0),
+      beyond_use_date: d.beyond_use_date ?? "",
+      storage: d.storage ?? "",
+      preparation_notes: d.preparation_notes ?? "",
+      label_text: d.label_text ?? "",
+    };
+    assertPharmacistDrugEntry(entry, i);
+    return entry;
+  });
 
   return {
-    pet_name: raw.pet_name ?? "",
-    breed: raw.breed ?? "",
-    weight_kg: raw.weight_kg ?? 0,
-    prescribing_vet: raw.prescribing_vet ?? "VetOnco System",
-    date: raw.date_issued ?? raw.date ?? new Date().toISOString().slice(0, 10),
+    pet_name: raw.pet_name ?? ctx?.pet_name ?? "",
+    species: raw.species ?? "Canis lupus familiaris",
+    breed: raw.breed ?? ctx?.breed ?? "",
+    weight_kg: Number(raw.weight_kg ?? ctx?.weight_kg ?? 0),
+    bsa_m2: Number(raw.bsa_m2 ?? 0),
+    prescribing_vet: raw.prescribing_vet ?? ctx?.prescribing_vet ?? "VetOnco System",
+    rx_number: raw.rx_number ?? "—",
+    date_issued: raw.date_issued ?? new Date().toISOString().slice(0, 10),
+    label_text: raw.label_text ?? "",
+    pdf_b64: raw.pdf_b64 ?? null,
     drugs,
-    monitoring_schedule: raw.monitoring ?? raw.monitoring_schedule ?? [],
-    notes,
+    interactions: raw.interactions ?? [],
+    monitoring: raw.monitoring ?? [],
+    printable_text: raw.printable_text ?? "",
   };
 }
